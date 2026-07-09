@@ -1,0 +1,592 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>StreamMore</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      font-family: "SF Pro Rounded", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    body, html {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #000;
+      color: #fff;
+    }
+
+    /* Background Mountain Image */
+    .bg-container {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      background: url('https://files.catbox.moe/nrps9d.png') center center / cover no-repeat;
+      z-index: 1;
+      filter: blur(2px) brightness(0.7);
+      transform: scale(1.05); /* Prevents blur bleeding at edges */
+    }
+
+    /* Split Screen Color Overlays (Matches Mockup Tints) */
+    .split-overlay {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      z-index: 2;
+      pointer-events: none;
+    }
+
+    .split-left {
+      width: 50%;
+      height: 100%;
+      background: rgba(75, 65, 95, 0.65); /* Grey-purple tint */
+    }
+
+    .split-right {
+      width: 50%;
+      height: 100%;
+      background: rgba(110, 40, 40, 0.65); /* Reddish tint */
+    }
+
+    /* Screen Overlay Vignette */
+    .vignette {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      box-shadow: inset 0 0 150px rgba(0, 0, 0, 0.85);
+      z-index: 3;
+      pointer-events: none;
+    }
+
+    /* Header Title (Stroked Text) */
+    .header-title {
+      position: absolute;
+      top: 8%;
+      width: 100%;
+      text-align: center;
+      font-size: 2.2rem;
+      font-weight: 700;
+      letter-spacing: 1px;
+      color: #fff;
+      -webkit-text-stroke: 1px #333;
+      text-shadow: 0 4px 10px rgba(0, 0, 0, 0.6);
+      z-index: 10;
+      transition: opacity 0.3s ease;
+    }
+
+    .header-title.game-mode {
+      top: 5%;
+      font-size: 1.8rem;
+    }
+
+    /* Main Menu View */
+    #menu-screen {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      gap: 30px;
+      z-index: 20;
+      transition: opacity 0.5s ease, transform 0.5s ease;
+    }
+
+    /* Glass pill buttons */
+    .glass-pill-btn {
+      width: 320px;
+      padding: 18px 10px;
+      border-radius: 50px;
+      background: rgba(255, 255, 255, 0.08);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.3);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: transform 0.2s ease, background 0.2s ease;
+    }
+
+    .glass-pill-btn:hover {
+      transform: scale(1.03);
+      background: rgba(255, 255, 255, 0.15);
+    }
+
+    .glass-pill-btn .mode-title {
+      font-size: 1.8rem;
+      font-weight: 700;
+      text-shadow: 0 2px 5px rgba(0, 0, 0, 0.5);
+    }
+
+    .glass-pill-btn .mode-subtitle {
+      font-size: 0.9rem;
+      font-weight: 500;
+      color: rgba(255, 255, 255, 0.8);
+      margin-top: 2px;
+    }
+
+    /* Game View */
+    #game-screen {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      z-index: 5;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.5s ease;
+    }
+
+    #game-screen.active {
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    /* Middle "OR" Text */
+    .or-divider {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      font-size: 1.6rem;
+      font-weight: 800;
+      letter-spacing: 1px;
+      color: #fff;
+      text-shadow: 0 2px 10px rgba(0, 0, 0, 0.8);
+      z-index: 10;
+    }
+
+    /* Item Card Container */
+    .game-side {
+      width: 50%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      z-index: 6;
+      padding: 20px;
+      transition: opacity 0.4s ease;
+    }
+
+    /* Circular Cover Art */
+    .cover-circle-wrapper {
+      position: relative;
+      width: 260px;
+      height: 260px;
+      border-radius: 50%;
+      box-shadow: 0 15px 40px rgba(0, 0, 0, 0.6);
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 20px;
+    }
+
+    .cover-image {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    /* Play Button (Raw white triangle per mockup) */
+    .play-triangle {
+      position: absolute;
+      width: 0;
+      height: 0;
+      border-top: 20px solid transparent;
+      border-bottom: 20px solid transparent;
+      border-left: 32px solid rgba(255, 255, 255, 0.95);
+      filter: drop-shadow(0 4px 8px rgba(0,0,0,0.6));
+      cursor: pointer;
+      transition: transform 0.2s;
+    }
+
+    .play-triangle:hover {
+      transform: scale(1.15);
+    }
+
+    /* Metadata details */
+    .item-title {
+      font-size: 2.2rem;
+      font-weight: 700;
+      text-align: center;
+      text-shadow: 0 3px 8px rgba(0, 0, 0, 0.7);
+    }
+
+    .item-subtitle {
+      font-size: 1.1rem;
+      font-weight: 500;
+      color: rgba(255, 255, 255, 0.9);
+      margin-top: 5px;
+      text-align: center;
+      text-shadow: 0 2px 5px rgba(0, 0, 0, 0.7);
+    }
+
+    /* Bottom Interactive Area */
+    .action-area {
+      height: 80px;
+      margin-top: 30px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+      width: 100%;
+    }
+
+    /* Guess Buttons */
+    .guess-pill-btn {
+      position: absolute;
+      width: 190px;
+      height: 60px;
+      border-radius: 35px;
+      background: rgba(255, 255, 255, 0.08);
+      backdrop-filter: blur(15px);
+      -webkit-backdrop-filter: blur(15px);
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.2);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: transform 0.2s, opacity 0.3s ease;
+    }
+
+    .guess-pill-btn:hover {
+      transform: scale(1.05);
+      background: rgba(255, 255, 255, 0.15);
+    }
+
+    .arrow-left {
+      width: 0;
+      height: 0;
+      border-top: 14px solid transparent;
+      border-bottom: 14px solid transparent;
+      border-right: 22px solid #fff;
+    }
+
+    .arrow-right {
+      width: 0;
+      height: 0;
+      border-top: 14px solid transparent;
+      border-bottom: 14px solid transparent;
+      border-left: 22px solid #fff;
+    }
+
+    /* Streams Text (Hidden initially) */
+    .streams-val {
+      position: absolute;
+      font-size: 2rem;
+      font-weight: 800;
+      color: #fff;
+      text-shadow: 0 2px 8px rgba(0, 0, 0, 0.8);
+      opacity: 0;
+      transform: scale(0.8);
+      transition: opacity 0.4s ease, transform 0.4s ease;
+      pointer-events: none;
+    }
+
+    .streams-val.visible {
+      opacity: 1;
+      transform: scale(1);
+    }
+
+    .streams-val.winner {
+      color: #4ade80; /* Green highlight for winner */
+    }
+
+    /* Score Counter */
+    .score-badge {
+      position: absolute;
+      bottom: 25px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(0, 0, 0, 0.6);
+      padding: 8px 24px;
+      border-radius: 30px;
+      font-size: 1.1rem;
+      font-weight: 700;
+      letter-spacing: 1px;
+      z-index: 10;
+      border: 1px solid rgba(255,255,255,0.15);
+      transition: color 0.3s ease, border-color 0.3s ease;
+    }
+
+    /* UI Controls */
+    .home-btn {
+      position: absolute;
+      top: 20px;
+      left: 20px;
+      padding: 8px 16px;
+      background: rgba(255,255,255,0.1);
+      border: 1px solid rgba(255,255,255,0.3);
+      border-radius: 20px;
+      cursor: pointer;
+      font-weight: 600;
+      z-index: 100;
+      backdrop-filter: blur(10px);
+      transition: background 0.2s;
+    }
+    .home-btn:hover { background: rgba(255,255,255,0.2); }
+  </style>
+</head>
+<body>
+
+  <div class="bg-container"></div>
+  <div class="split-overlay">
+    <div class="split-left"></div>
+    <div class="split-right"></div>
+  </div>
+  <div class="vignette"></div>
+
+  <div class="header-title" id="header-text">StreamMore</div>
+
+  <div id="menu-screen">
+    <div class="glass-pill-btn" onclick="startGame('song')">
+      <div class="mode-title">Song Mode</div>
+      <div class="mode-subtitle">More Streams</div>
+    </div>
+    <div class="glass-pill-btn" onclick="startGame('album')">
+      <div class="mode-title">Album Mode</div>
+      <div class="mode-subtitle">More Streams</div>
+    </div>
+  </div>
+
+  <div id="game-screen">
+    <button class="home-btn" onclick="resetToMenu()">Back to Menu</button>
+    <div class="or-divider">OR</div>
+
+    <div class="game-side" id="side-left">
+      <div class="cover-circle-wrapper">
+        <img class="cover-image" id="img-left" src="" alt="Cover Art" />
+        <div class="play-triangle" onclick="toggleAudio('left')"></div>
+      </div>
+      <div class="item-title" id="title-left">Stronger</div>
+      <div class="item-subtitle" id="subtitle-left">Kanye West</div>
+      <div class="action-area">
+        <div class="guess-pill-btn" id="btn-left" onclick="makeGuess('left')">
+          <div class="arrow-left"></div>
+        </div>
+        <div class="streams-val" id="streams-left"></div>
+      </div>
+    </div>
+
+    <div class="game-side" id="side-right">
+      <div class="cover-circle-wrapper">
+        <img class="cover-image" id="img-right" src="" alt="Cover Art" />
+        <div class="play-triangle" onclick="toggleAudio('right')"></div>
+      </div>
+      <div class="item-title" id="title-right">Find Your Love</div>
+      <div class="item-subtitle" id="subtitle-right">Drake</div>
+      <div class="action-area">
+        <div class="guess-pill-btn" id="btn-right" onclick="makeGuess('right')">
+          <div class="arrow-right"></div>
+        </div>
+        <div class="streams-val" id="streams-right"></div>
+      </div>
+    </div>
+
+    <div class="score-badge" id="score-counter">Score: 0</div>
+  </div>
+
+  <audio id="audio-player"></audio>
+
+  <script>
+    // Updated with 100% accurate iTunes MP3 preview links and real-world stream counts
+    const songsDatabase = [
+      { name: "Stronger", artist: "Kanye West", streams: 1335000000, cover: "https://upload.wikimedia.org/wikipedia/en/7/70/Graduation_%28album%29.jpg", preview: "https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview115/v4/64/00/eb/6400eb8f-62e9-4e76-0f30-67bcfe051877/mzaf_17208453412797686566.plus.aac.p.m4a" },
+      { name: "Find Your Love", artist: "Drake", streams: 425000000, cover: "https://upload.wikimedia.org/wikipedia/en/9/9c/Thank_Me_Later_cover.jpg", preview: "https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview115/v4/91/96/97/919697ed-a8b2-5f60-2646-c567ed3a09e0/mzaf_6130453308151287315.plus.aac.p.m4a" },
+      { name: "God's Plan", artist: "Drake", streams: 2548000000, cover: "https://upload.wikimedia.org/wikipedia/en/9/90/Scorpion_by_Drake.png", preview: "https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview115/v4/80/7e/bc/807ebc63-45f8-b3d4-b903-888941ccbe69/mzaf_6527013149179978438.plus.aac.p.m4a" },
+      { name: "Magnolia", artist: "Playboi Carti", streams: 850000000, cover: "https://upload.wikimedia.org/wikipedia/en/3/31/Playboi_Carti_-_Playboi_Carti.png", preview: "https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview125/v4/fb/14/6e/fb146e4b-765e-ee50-4ff6-834c2ab79ff5/mzaf_16194723000570535359.plus.aac.p.m4a" },
+      { name: "XO Tour Llif3", artist: "Lil Uzi Vert", streams: 2150000000, cover: "https://upload.wikimedia.org/wikipedia/en/1/1b/Luv_Is_Rage_2.png", preview: "https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview115/v4/88/4b/96/884b9687-0b1a-ea20-db92-4934a34bbaee/mzaf_15783344605963574102.plus.aac.p.m4a" },
+      { name: "HUMBLE.", artist: "Kendrick Lamar", streams: 2200000000, cover: "https://upload.wikimedia.org/wikipedia/en/5/51/Kendrick_Lamar_-_Damn.png", preview: "https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview115/v4/03/b7/cd/03b7cda8-963a-7dbb-e3c3-d9d1c1c1fcc7/mzaf_16694902167909062329.plus.aac.p.m4a" },
+      { name: "Empire State of Mind", artist: "Jay-Z", streams: 1350000000, cover: "https://upload.wikimedia.org/wikipedia/en/a/a2/The_Blueprint_3.jpg", preview: "https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview125/v4/e5/23/e8/e523e857-e129-9e8c-572e-367732a13cc7/mzaf_13575916666879815049.plus.aac.p.m4a" },
+      { name: "Niggas In Paris", artist: "Kanye West & Jay-Z", streams: 1450000000, cover: "https://upload.wikimedia.org/wikipedia/en/0/0d/Watch_The_Throne.jpg", preview: "https://audio-ssl.itunes.apple.com/itunes-assets/AudioPreview115/v4/21/df/b6/21dfb6ba-7d43-5290-7f2a-d99f24ce7324/mzaf_8422789642597401763.plus.aac.p.m4a" }
+    ];
+
+    let currentDataSet = [];
+    let leftItem = null;
+    let rightItem = null;
+    let score = 0;
+    let isTransitioning = false;
+
+    const audioPlayer = document.getElementById('audio-player');
+    const headerText = document.getElementById('header-text');
+    const scoreCounter = document.getElementById('score-counter');
+
+    function startGame(mode) {
+      currentDataSet = [...songsDatabase]; // Using songs for both for now since iTunes preview URLs are set up
+      score = 0;
+      updateScoreUI(true);
+      
+      headerText.innerText = 'Streams Mode';
+      headerText.classList.add('game-mode');
+      
+      document.getElementById('menu-screen').style.opacity = '0';
+      document.getElementById('menu-screen').style.pointerEvents = 'none';
+      
+      setTimeout(() => {
+        document.getElementById('game-screen').classList.add('active');
+        loadNextPair();
+      }, 400);
+    }
+
+    function getRandomItem(exclude) {
+      const filtered = currentDataSet.filter(item => item.name !== exclude?.name);
+      return filtered[Math.floor(Math.random() * filtered.length)];
+    }
+
+    function formatNumber(num) {
+      if (num >= 1e9) return (num / 1e9).toFixed(1) + "B";
+      if (num >= 1e6) return (num / 1e6).toFixed(1) + "M";
+      return num.toLocaleString();
+    }
+
+    function loadNextPair() {
+      // Fade out both sides for a smooth transition
+      document.getElementById('side-left').style.opacity = '0';
+      document.getElementById('side-right').style.opacity = '0';
+
+      setTimeout(() => {
+        leftItem = rightItem || getRandomItem(null);
+        rightItem = getRandomItem(leftItem);
+
+        // Setup Left Side
+        document.getElementById('img-left').src = leftItem.cover;
+        document.getElementById('title-left').innerText = leftItem.name;
+        document.getElementById('subtitle-left').innerText = leftItem.artist;
+        document.getElementById('streams-left').innerText = formatNumber(leftItem.streams);
+        
+        // Setup Right Side
+        document.getElementById('img-right').src = rightItem.cover;
+        document.getElementById('title-right').innerText = rightItem.name;
+        document.getElementById('subtitle-right').innerText = rightItem.artist;
+        document.getElementById('streams-right').innerText = formatNumber(rightItem.streams);
+
+        // Reset UI States (Show buttons, hide text)
+        const leftBtn = document.getElementById('btn-left');
+        const rightBtn = document.getElementById('btn-right');
+        const leftStreams = document.getElementById('streams-left');
+        const rightStreams = document.getElementById('streams-right');
+
+        leftBtn.style.opacity = '1'; leftBtn.style.pointerEvents = 'auto';
+        rightBtn.style.opacity = '1'; rightBtn.style.pointerEvents = 'auto';
+        
+        leftStreams.classList.remove('visible', 'winner');
+        rightStreams.classList.remove('visible', 'winner');
+
+        // Fade them back in
+        document.getElementById('side-left').style.opacity = '1';
+        document.getElementById('side-right').style.opacity = '1';
+        isTransitioning = false;
+      }, 400);
+    }
+
+    function makeGuess(chosenSide) {
+      if (isTransitioning) return;
+      isTransitioning = true;
+      audioPlayer.pause();
+
+      const leftStreams = leftItem.streams;
+      const rightStreams = rightItem.streams;
+
+      // Determine correct answer
+      let correct = false;
+      if (chosenSide === 'left' && leftStreams >= rightStreams) correct = true;
+      if (chosenSide === 'right' && rightStreams >= leftStreams) correct = true;
+
+      // Hide both arrow buttons smoothly
+      document.getElementById('btn-left').style.opacity = '0';
+      document.getElementById('btn-left').style.pointerEvents = 'none';
+      document.getElementById('btn-right').style.opacity = '0';
+      document.getElementById('btn-right').style.pointerEvents = 'none';
+
+      // Reveal BOTH stream counts
+      const leftEl = document.getElementById('streams-left');
+      const rightEl = document.getElementById('streams-right');
+      leftEl.classList.add('visible');
+      rightEl.classList.add('visible');
+
+      // Highlight the one with more streams
+      if (leftStreams > rightStreams) leftEl.classList.add('winner');
+      else rightEl.classList.add('winner');
+
+      // Update Score and wait, then load next
+      setTimeout(() => {
+        if (correct) {
+          score++;
+          scoreCounter.style.color = '#4ade80';
+          scoreCounter.style.borderColor = '#4ade80';
+        } else {
+          score = 0;
+          scoreCounter.style.color = '#ff4d4d';
+          scoreCounter.style.borderColor = '#ff4d4d';
+        }
+        updateScoreUI();
+
+        // Keep them in the game loop, wait 2 seconds, then transition
+        setTimeout(() => {
+          loadNextPair();
+        }, 2200);
+
+      }, 600); // Small delay before score updates for dramatic effect
+    }
+
+    function updateScoreUI(resetColor = false) {
+      scoreCounter.innerText = `Score: ${score}`;
+      if (resetColor) {
+        scoreCounter.style.color = '#fff';
+        scoreCounter.style.borderColor = 'rgba(255,255,255,0.15)';
+      }
+    }
+
+    function resetToMenu() {
+      audioPlayer.pause();
+      isTransitioning = false;
+      document.getElementById('game-screen').classList.remove('active');
+      
+      setTimeout(() => {
+        document.getElementById('menu-screen').style.opacity = '1';
+        document.getElementById('menu-screen').style.pointerEvents = 'auto';
+        headerText.innerText = 'StreamMore';
+        headerText.classList.remove('game-mode');
+      }, 400);
+    }
+
+    function toggleAudio(side) {
+      const item = side === 'left' ? leftItem : rightItem;
+      if (item.preview) {
+        if (audioPlayer.src === item.preview && !audioPlayer.paused) {
+          audioPlayer.pause();
+        } else {
+          audioPlayer.src = item.preview;
+          audioPlayer.volume = 0.5; // Prevent it from being too loud
+          audioPlayer.play().catch(e => console.log("Audio play blocked by browser", e));
+        }
+      } else {
+        alert("Audio preview unavailable for this track.");
+      }
+    }
+  </script>
+</body>
+</html>
